@@ -101,4 +101,34 @@ public class GestorAcceso {
     public boolean isEscritorActivo() {
         return lock.isWriteLocked();
     }
+    
+    /*
+    * Devuelve el número aproximado de hilos que están esperando
+    * para acceder al bloqueo.
+    *
+    * @return Número de hilos en cola.
+    */
+    public int getHilosEnCola() {
+    return lock.getQueueLength();
+}
+
+    /*
+    * Comprueba si existen hilos esperando para acceder al bloqueo.
+    *
+    * @return true si hay hilos esperando, false en caso contrario.
+    */
+    public boolean hayHilosEsperando() {
+    return lock.hasQueuedThreads();
+}
+
+    /*
+    * Comprueba si el bloqueo está configurado en modo justo.
+    *
+    * @return true si el bloqueo es justo, false en caso contrario.
+    */
+public boolean isModoJusto() {
+    return lock.isFair();
+}
+
+
 }

@@ -68,18 +68,77 @@ public class Main {
         }
 
         // Monitor en segundo plano: informe del estado cada 2 segundos
-        Thread monitor = new Thread(() -> {
-            try {
-                while (!Thread.currentThread().isInterrupted()) {
-                    Thread.sleep(2000);
-                    System.out.println("[MONITOR] --- ESTADO: Lectores=" + gestor.getLectoresActivos()
-                            + " | EscritoresEsperando=" + gestor.getEscritoresEsperando()
-                            + " | EscritorActivo=" + gestor.isEscritorActivo() + " ---");
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, "Monitor");
+        
+    /*
+    * Crea un hilo monitor que se ejecuta en segundo plano
+    * y muestra cada 2 segundos el estado interno del sistema
+    * de concurrencia.
+    */
+    Thread monitor = new Thread(() -> {
+
+    try {
+
+        /*
+         * Mantiene el monitor en ejecución mientras
+         * el hilo no haya sido interrumpido.
+         */
+        while (!Thread.currentThread().isInterrupted()) {
+
+            // Espera 2 segundos antes de mostrar el estado.
+            Thread.sleep(2000);
+
+            System.out.println("\n========== MONITOR DEL SISTEMA ==========");
+
+            /*
+             * Muestra el número de lectores activos.
+             */
+            System.out.println("Lectores activos: "
+                    + gestor.getLectoresActivos());
+
+            /*
+             * Muestra el número de escritores esperando.
+             */
+            System.out.println("Escritores esperando: "
+                    + gestor.getEscritoresEsperando());
+
+            /*
+             * Indica si hay un escritor trabajando.
+             */
+            System.out.println("Escritor activo: "
+                    + gestor.isEscritorActivo());
+
+            /*
+             * Muestra el número aproximado de hilos en cola.
+             */
+            System.out.println("Hilos en cola: "
+                    + gestor.getHilosEnCola());
+
+            /*
+             * Comprueba si existen hilos esperando.
+             */
+            System.out.println("Hay hilos esperando: "
+                    + gestor.hayHilosEsperando());
+
+            /*
+             * Comprueba si el bloqueo utiliza modo justo.
+             */
+            System.out.println("Bloqueo en modo justo: "
+                    + gestor.isModoJusto());
+
+            System.out.println("=========================================\n");
+        }
+
+    } catch (InterruptedException e) {
+
+        /*
+         * Restaura el estado de interrupción del hilo monitor.
+         */
+        Thread.currentThread().interrupt();
+
+    }
+
+    }, "Monitor");
+
         monitor.setDaemon(true);
 
         hilos.forEach(Thread::start);
@@ -90,6 +149,18 @@ public class Main {
         for (Thread t : hilos) {
             t.join();
         }
+
+
+    /*
+    * Interrumpe el hilo monitor para finalizar su ejecución.
+    */
+    monitor.interrupt();
+
+    /*
+    * Espera a que el hilo monitor termine completamente.
+    */
+    monitor.join();
+
 
         System.out.println("\n=== RESULTADO (" + (justo ? "JUSTO" : "INJUSTO") + ") ===");
         System.out.println("Lecturas completadas : " + lecturasHechas.get());
