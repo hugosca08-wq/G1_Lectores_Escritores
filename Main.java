@@ -8,20 +8,27 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * Simula lectores, escritores y un monitor sobre un {@link GestorAcceso}
  * y mide la espera máxima de los escritores para comprobar la equidad.
- *
- * Uso: java Main [justo|injusto] [segundos]
- *
- * Thread-safety: los contadores compartidos son AtomicLong y el acceso
- * al recurso lo controla el GestorAcceso, así que no hay estado mutable
- * compartido sin proteger.
+ * <p>
+ * Uso: {@code java Main [justo|injusto] [segundos]}
+ * <p>
+ * <b>Thread-safety:</b> los contadores compartidos son {@link AtomicLong} y el
+ * acceso al recurso lo controla el {@code GestorAcceso}, así que no hay estado
+ * mutable compartido sin proteger.
  */
 public class Main {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
     private static final AtomicLong lecturasHechas = new AtomicLong(0);
 
+    /** Clase de arranque: no se instancia. */
+    private Main() {
+    }
+
     /**
      * Imprime una línea con la hora actual y una etiqueta, con el formato del enunciado.
+     * <p>
+     * <b>Thread-safety:</b> {@code System.out.println} está sincronizado, así que
+     * puede llamarse desde varios hilos.
      *
      * @param etiqueta tipo de mensaje (LECTURA, SOLICITUD, BLOQUEO, ESCRITURA)
      * @param msg      texto del mensaje
@@ -42,7 +49,9 @@ public class Main {
     }
 
     /**
-     * Lanza la simulación: 6 lectores, 3 escritores y un monitor.
+     * Lanza la simulación: 6 lectores, 3 escritores y un monitor. Al terminar
+     * el tiempo interrumpe todos los hilos, espera a que acaben y muestra el
+     * resultado.
      *
      * @param args args[0] = "justo" (por defecto) o "injusto"; args[1] = duración en segundos (30 por defecto)
      * @throws InterruptedException si el hilo principal es interrumpido
@@ -67,78 +76,27 @@ public class Main {
             hilos.add(new Escritor(gestor, bd, i));
         }
 
-        // Monitor en segundo plano: informe del estado cada 2 segundos
-        
-    /*
-    * Crea un hilo monitor que se ejecuta en segundo plano
-    * y muestra cada 2 segundos el estado interno del sistema
-    * de concurrencia.
-    */
-    Thread monitor = new Thread(() -> {
+        // Monitor en segundo plano: muestra el estado cada 2 segundos
+        Thread monitor = new Thread(() -> {
+            try {
+                // Se ejecuta mientras no lo interrumpan
+                while (!Thread.currentThread().isInterrupted()) {
+                    Thread.sleep(2000);
 
-    try {
-
-        /*
-         * Mantiene el monitor en ejecución mientras
-         * el hilo no haya sido interrumpido.
-         */
-        while (!Thread.currentThread().isInterrupted()) {
-
-            // Espera 2 segundos antes de mostrar el estado.
-            Thread.sleep(2000);
-
-            System.out.println("\n========== MONITOR DEL SISTEMA ==========");
-
-            /*
-             * Muestra el número de lectores activos.
-             */
-            System.out.println("Lectores activos: "
-                    + gestor.getLectoresActivos());
-
-            /*
-             * Muestra el número de escritores esperando.
-             */
-            System.out.println("Escritores esperando: "
-                    + gestor.getEscritoresEsperando());
-
-            /*
-             * Indica si hay un escritor trabajando.
-             */
-            System.out.println("Escritor activo: "
-                    + gestor.isEscritorActivo());
-
-            /*
-             * Muestra el número aproximado de hilos en cola.
-             */
-            System.out.println("Hilos en cola: "
-                    + gestor.getHilosEnCola());
-
-            /*
-             * Comprueba si existen hilos esperando.
-             */
-            System.out.println("Hay hilos esperando: "
-                    + gestor.hayHilosEsperando());
-
-            /*
-             * Comprueba si el bloqueo utiliza modo justo.
-             */
-            System.out.println("Bloqueo en modo justo: "
-                    + gestor.isModoJusto());
-
-            System.out.println("=========================================\n");
-        }
-
-    } catch (InterruptedException e) {
-
-        /*
-         * Restaura el estado de interrupción del hilo monitor.
-         */
-        Thread.currentThread().interrupt();
-
-    }
-
-    }, "Monitor");
-
+                    System.out.println("\n========== MONITOR DEL SISTEMA ==========");
+                    System.out.println("Lectores activos: " + gestor.getLectoresActivos());
+                    System.out.println("Escritores esperando: " + gestor.getEscritoresEsperando());
+                    System.out.println("Escritor activo: " + gestor.isEscritorActivo());
+                    System.out.println("Hilos en cola: " + gestor.getHilosEnCola());
+                    System.out.println("Hay hilos esperando: " + gestor.hayHilosEsperando());
+                    System.out.println("Bloqueo en modo justo: " + gestor.isModoJusto());
+                    System.out.println("=========================================\n");
+                }
+            } catch (InterruptedException e) {
+                // Restaura el estado de interrupción del hilo monitor
+                Thread.currentThread().interrupt();
+            }
+        }, "Monitor");
         monitor.setDaemon(true);
 
         hilos.forEach(Thread::start);
@@ -150,17 +108,9 @@ public class Main {
             t.join();
         }
 
-
-    /*
-    * Interrumpe el hilo monitor para finalizar su ejecución.
-    */
-    monitor.interrupt();
-
-    /*
-    * Espera a que el hilo monitor termine completamente.
-    */
-    monitor.join();
-
+        // Detiene el monitor y espera a que termine
+        monitor.interrupt();
+        monitor.join();
 
         System.out.println("\n=== RESULTADO (" + (justo ? "JUSTO" : "INJUSTO") + ") ===");
         System.out.println("Lecturas completadas : " + lecturasHechas.get());
@@ -171,9 +121,10 @@ public class Main {
     /**
      * Ciclo de vida de un hilo lector: pide acceso de lectura, lee un rato,
      * lo libera y descansa un momento antes de repetir, hasta que lo interrumpen.
-     *
-     * Thread-safety: no comparte estado mutable propio. El acceso al recurso
-     * lo controla el GestorAcceso y el contador de lecturas es un AtomicLong.
+     * <p>
+     * <b>Thread-safety:</b> no comparte estado mutable propio. El acceso al
+     * recurso lo controla el {@code GestorAcceso} y el contador de lecturas es
+     * un {@link AtomicLong}.
      *
      * @param gestor gestor de acceso compartido por todos los hilos
      * @param id     número del lector, solo se usa para los mensajes de consola

@@ -3,16 +3,20 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
  * Gestiona el acceso concurrente a una base de datos compartida.
- *
+ * <p>
  * Permite que varios lectores accedan simultáneamente y garantiza
  * que los escritores tengan acceso exclusivo.
- *
- * Utiliza un bloqueo justo (cola FIFO) para evitar la inanición de
- * escritores: si hay un escritor esperando, los lectores que llegan
- * después deben esperar detrás de él.
- *
- * Thread-safety: todos los métodos pueden invocarse desde múltiples hilos.
- * El estado interno se protege con un ReentrantReadWriteLock y un AtomicInteger.
+ * <p>
+ * En modo justo utiliza un bloqueo con cola FIFO para evitar la inanición
+ * de escritores: si hay un escritor esperando, los lectores que llegan
+ * después deben esperar detrás de él. El modo injusto existe solo para
+ * pruebas comparativas.
+ * <p>
+ * <b>Thread-safety:</b> todos los métodos pueden invocarse desde múltiples
+ * hilos. El acceso al recurso se protege con un {@link ReentrantReadWriteLock}
+ * y el contador de escritores en espera es un {@link AtomicInteger}. Los
+ * métodos de estado devuelven valores aproximados, pues pueden cambiar
+ * justo después de consultarlos.
  */
 public class GestorAcceso {
 
@@ -32,8 +36,8 @@ public class GestorAcceso {
     /**
      * Crea el gestor indicando si el bloqueo es justo.
      *
-     * @param justo true = cola FIFO (evita inanición); false = modo injusto,
-     *              solo para pruebas comparativas
+     * @param justo {@code true} = cola FIFO (evita inanición); {@code false} =
+     *              modo injusto, solo para pruebas comparativas
      */
     public GestorAcceso(boolean justo) {
         this.lock = new ReentrantReadWriteLock(justo);
@@ -43,13 +47,20 @@ public class GestorAcceso {
      * Solicita acceso de lectura al recurso compartido.
      * Varios lectores pueden acceder simultáneamente. Bloquea si hay un
      * escritor activo o (en modo justo) un escritor esperando por delante.
+     * <p>
+     * <b>Thread-safety:</b> seguro desde múltiples hilos. Cada llamada debe
+     * emparejarse con {@link #salirLectura()}.
      */
     public void entrarLectura() {
         lock.readLock().lock();
     }
 
     /**
-     * Libera el acceso de lectura. Debe llamarse en un bloque finally.
+     * Libera el acceso de lectura. Debe llamarse en un bloque {@code finally}.
+     * <p>
+     * <b>Thread-safety:</b> solo debe llamarlo el hilo que obtuvo la lectura.
+     *
+     * @throws IllegalMonitorStateException si el hilo no tenía el bloqueo de lectura
      */
     public void salirLectura() {
         lock.readLock().unlock();
@@ -58,6 +69,11 @@ public class GestorAcceso {
     /**
      * Solicita acceso exclusivo de escritura.
      * Los lectores y otros escritores deberán esperar.
+     * <p>
+     * <b>Thread-safety:</b> el contador de escritores en espera se incrementa
+     * antes de pedir el bloqueo y se decrementa al obtenerlo (o si falla),
+     * siempre con operaciones atómicas. Cada llamada debe emparejarse con
+     * {@link #salirEscritura()}.
      */
     public void entrarEscritura() {
         escritoresEsperando.incrementAndGet();
@@ -69,7 +85,12 @@ public class GestorAcceso {
     }
 
     /**
-     * Libera el acceso exclusivo de escritura. Debe llamarse en un bloque finally.
+     * Libera el acceso exclusivo de escritura. Debe llamarse en un bloque
+     * {@code finally}.
+     * <p>
+     * <b>Thread-safety:</b> solo debe llamarlo el hilo que obtuvo la escritura.
+     *
+     * @throws IllegalMonitorStateException si el hilo no tenía el bloqueo de escritura
      */
     public void salirEscritura() {
         lock.writeLock().unlock();
@@ -78,7 +99,7 @@ public class GestorAcceso {
     /**
      * Devuelve el número de lectores activos.
      *
-     * @return número de lectores que están leyendo
+     * @return número de lectores que están leyendo en este momento
      */
     public int getLectoresActivos() {
         return lock.getReadLockCount();
@@ -96,39 +117,37 @@ public class GestorAcceso {
     /**
      * Comprueba si existe un escritor activo.
      *
-     * @return true si hay un escritor activo
+     * @return {@code true} si hay un escritor activo
      */
     public boolean isEscritorActivo() {
         return lock.isWriteLocked();
     }
-    
-    /*
-    * Devuelve el número aproximado de hilos que están esperando
-    * para acceder al bloqueo.
-    *
-    * @return Número de hilos en cola.
-    */
+
+    /**
+     * Devuelve el número aproximado de hilos que están esperando
+     * para acceder al bloqueo.
+     *
+     * @return número estimado de hilos en cola
+     */
     public int getHilosEnCola() {
-    return lock.getQueueLength();
-}
+        return lock.getQueueLength();
+    }
 
-    /*
-    * Comprueba si existen hilos esperando para acceder al bloqueo.
-    *
-    * @return true si hay hilos esperando, false en caso contrario.
-    */
+    /**
+     * Comprueba si existen hilos esperando para acceder al bloqueo.
+     *
+     * @return {@code true} si hay hilos esperando, {@code false} en caso contrario
+     */
     public boolean hayHilosEsperando() {
-    return lock.hasQueuedThreads();
-}
+        return lock.hasQueuedThreads();
+    }
 
-    /*
-    * Comprueba si el bloqueo está configurado en modo justo.
-    *
-    * @return true si el bloqueo es justo, false en caso contrario.
-    */
-public boolean isModoJusto() {
-    return lock.isFair();
-}
-
-
+    /**
+     * Comprueba si el bloqueo está configurado en modo justo.
+     *
+     * @return {@code true} si el bloqueo es justo, {@code false} en caso contrario
+     */
+    public boolean isModoJusto() {
+        return lock.isFair();
+    }
 }

@@ -2,15 +2,23 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Hilo escritor: espera un rato, solicita acceso exclusivo, modifica un
- * registro de la base de datos y libera el acceso, hasta ser interrumpido.
- *
- * Thread-safety: los contadores estáticos son AtomicLong; el acceso a la
- * BaseDatos está protegido por el GestorAcceso (bloqueo de escritura).
+ * Hilo escritor de la simulación.
+ * <p>
+ * Ciclo de vida: espera un tiempo aleatorio, solicita acceso exclusivo al
+ * {@link GestorAcceso}, modifica un registro de la {@link BaseDatos} y
+ * libera el acceso, y repite hasta ser interrumpido.
+ * <p>
+ * <b>Thread-safety:</b> los contadores estáticos compartidos por todos los
+ * escritores son {@link AtomicLong}. El acceso a la {@code BaseDatos} se
+ * protege con el bloqueo de escritura del {@code GestorAcceso}, que se libera
+ * siempre en un bloque {@code finally}.
  */
 public class Escritor extends Thread {
 
+    /** Mayor tiempo de espera registrado por cualquier escritor, en ms. */
     private static final AtomicLong maxEsperaMs = new AtomicLong(0);
+
+    /** Total de escrituras completadas por todos los escritores. */
     private static final AtomicLong escrituras = new AtomicLong(0);
 
     private final GestorAcceso gestor;
@@ -18,6 +26,8 @@ public class Escritor extends Thread {
     private final int id;
 
     /**
+     * Crea un escritor.
+     *
      * @param gestor gestor de acceso compartido
      * @param bd     base de datos compartida
      * @param id     número del escritor (nombre del hilo: "E" + id)
@@ -29,16 +39,30 @@ public class Escritor extends Thread {
         this.id = id;
     }
 
-    /** @return espera máxima registrada por cualquier escritor, en ms */
+    /**
+     * Devuelve la mayor espera para obtener el acceso exclusivo.
+     *
+     * @return espera máxima registrada por cualquier escritor, en ms
+     */
     public static long getMaxEsperaMs() {
         return maxEsperaMs.get();
     }
 
-    /** @return total de escrituras completadas */
+    /**
+     * Devuelve el total de escrituras realizadas.
+     *
+     * @return total de escrituras completadas
+     */
     public static long getEscrituras() {
         return escrituras.get();
     }
 
+    /**
+     * Ejecuta el ciclo del escritor hasta que el hilo es interrumpido:
+     * espera, solicita acceso exclusivo, modifica un registro aleatorio
+     * sumándole 1 y libera el acceso. Mide cuánto esperó para actualizar la
+     * espera máxima. Si lo interrumpen mientras duerme, termina limpiamente.
+     */
     @Override
     public void run() {
         try {
