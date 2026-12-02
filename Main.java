@@ -18,8 +18,6 @@ import java.util.concurrent.atomic.AtomicLong;
 public class Main {
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
-    private static final AtomicLong maxEsperaEscritorMs = new AtomicLong(0);
-    private static final AtomicLong escriturasHechas = new AtomicLong(0);
     private static final AtomicLong lecturasHechas = new AtomicLong(0);
 
     /**
@@ -28,7 +26,7 @@ public class Main {
      * @param etiqueta tipo de mensaje (LECTURA, SOLICITUD, BLOQUEO, ESCRITURA)
      * @param msg      texto del mensaje
      */
-    private static void log(String etiqueta, String msg) {
+    static void log(String etiqueta, String msg) {
         System.out.println("[" + LocalTime.now().format(FMT) + "] [" + etiqueta + "] " + msg);
     }
 
@@ -39,7 +37,7 @@ public class Main {
      * @param maxMs máximo en milisegundos (incluido)
      * @throws InterruptedException si el hilo es interrumpido mientras duerme
      */
-    private static void dormir(int minMs, int maxMs) throws InterruptedException {
+    static void dormir(int minMs, int maxMs) throws InterruptedException {
         Thread.sleep(ThreadLocalRandom.current().nextInt(minMs, maxMs + 1));
     }
 
@@ -54,6 +52,7 @@ public class Main {
         int segundos = args.length > 1 ? Integer.parseInt(args[1]) : 30;
 
         GestorAcceso gestor = new GestorAcceso(justo);
+        BaseDatos bd = new BaseDatos(10);
         System.out.println("=== Modo " + (justo ? "JUSTO" : "INJUSTO") + " durante " + segundos + " s ===");
 
         List<Thread> hilos = new ArrayList<>();
@@ -65,8 +64,7 @@ public class Main {
         }
         // Hilos escritores (E1 a E3)
         for (int i = 1; i <= 3; i++) {
-            final int id = i;
-            hilos.add(new Thread(() -> escritor(gestor, id), "E" + id));
+            hilos.add(new Escritor(gestor, bd, i));
         }
 
         // Monitor en segundo plano: informe del estado cada 2 segundos
@@ -95,8 +93,8 @@ public class Main {
 
         System.out.println("\n=== RESULTADO (" + (justo ? "JUSTO" : "INJUSTO") + ") ===");
         System.out.println("Lecturas completadas : " + lecturasHechas.get());
-        System.out.println("Escrituras completadas: " + escriturasHechas.get());
-        System.out.println("Espera MÁXIMA de un escritor: " + maxEsperaEscritorMs.get() + " ms");
+        System.out.println("Escrituras completadas: " + Escritor.getEscrituras());
+        System.out.println("Espera MÁXIMA de un escritor: " + Escritor.getMaxEsperaMs() + " ms");
     }
 
     /**
@@ -124,40 +122,6 @@ public class Main {
                     gestor.salirLectura();           // siempre se libera
                 }
                 dormir(10, 100);                     // pausa mínima: flujo casi continuo de lectores
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    /**
-     * Ciclo de vida de un hilo escritor: espera un rato, solicita acceso exclusivo,
-     * escribe y lo libera, hasta que lo interrumpen. Registra su tiempo de espera
-     * para calcular la espera máxima de los escritores.
-     *
-     * Thread-safety: el tiempo máximo se actualiza con accumulateAndGet sobre un
-     * AtomicLong y el acceso exclusivo lo garantiza el GestorAcceso.
-     *
-     * @param gestor gestor de acceso compartido por todos los hilos
-     * @param id     número del escritor, solo se usa para los mensajes de consola
-     */
-    private static void escritor(GestorAcceso gestor, int id) {
-        try {
-            while (!Thread.currentThread().isInterrupted()) {
-                dormir(500, 1500);
-                log("SOLICITUD", "Escritor #" + id + " solicita acceso. Escritores en cola: "
-                        + (gestor.getEscritoresEsperando() + 1));
-                long inicio = System.nanoTime();
-                gestor.entrarEscritura();
-                try {
-                    long esperaMs = (System.nanoTime() - inicio) / 1_000_000;
-                    maxEsperaEscritorMs.accumulateAndGet(esperaMs, Math::max);
-                    log("ESCRITURA", "Escritor #" + id + " entra de forma EXCLUSIVA. (esperó " + esperaMs + " ms)");
-                    dormir(1000, 2000);
-                    escriturasHechas.incrementAndGet();
-                } finally {
-                    gestor.salirEscritura();
-                }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
